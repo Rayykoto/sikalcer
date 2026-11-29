@@ -7,18 +7,19 @@ function escapeHtml(str: string): string {
 }
 
 export default async function handler(req: any, res: any) {
-  const rawId = Array.isArray(req.query?.id) ? req.query.id[0] : req.query?.id;
-  const id = String(rawId || "").replace(/[^a-z0-9]/gi, "");
+  const rawId = req.query?.id || req.query?.s;
+  const idValue = Array.isArray(rawId) ? rawId[0] : rawId;
+  const id = String(idValue || "").replace(/[^a-z0-9]/gi, "");
 
   const supabaseUrl = process.env.VITE_SUPABASE_URL;
   const supabaseKey = process.env.VITE_SUPABASE_ANON_KEY;
 
-  const host = req.headers?.["x-forwarded-host"] || req.headers?.host || "localhost";
+  const host = req.headers?.["x-forwarded-host"] || req.headers?.host || "sikalcer.raykoto.com";
   const proto = req.headers?.["x-forwarded-proto"] || "https";
   const origin = `${proto}://${host}`;
   const shareUrl = `${origin}/s/${id}`;
 
-  let title = "Project Running Map — Aktivitas Lari & Sepeda";
+  let title = "Sikalcer — Aktivitas Lari & Sepeda";
   let description = "Lihat perjalanan avatar interaktif di peta 3D!";
   let image = "";
 
@@ -62,18 +63,11 @@ export default async function handler(req: any, res: any) {
         }
       }
     } catch {
-      // Gunakan fallback meta default jika gagal fetch dari Supabase
+      // Gunakan fallback meta default jika gagal fetch
     }
   }
 
-  const targetAppUrl = `/?s=${encodeURIComponent(id)}`;
-
-  const html = `<!doctype html>
-<html lang="id">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-
+  const metaTags = `
     <!-- Primary Meta Tags -->
     <title>${escapeHtml(title)}</title>
     <meta name="title" content="${escapeHtml(title)}" />
@@ -92,17 +86,23 @@ export default async function handler(req: any, res: any) {
     <meta property="twitter:title" content="${escapeHtml(title)}" />
     <meta property="twitter:description" content="${escapeHtml(description)}" />
     ${image ? `<meta property="twitter:image" content="${escapeHtml(image)}" />` : ""}
+  `;
 
-    <script>
-      window.location.replace(${JSON.stringify(targetAppUrl)});
-    </script>
-  </head>
-  <body>
-    <p>Membuka rute interaktif...</p>
-  </body>
-</html>`;
+  try {
+    const indexRes = await fetch(`${origin}/index.html`);
+    if (indexRes.ok) {
+      let indexHtml = await indexRes.text();
+      indexHtml = indexHtml.replace(/<title>[\s\S]*?<\/title>/i, "");
+      indexHtml = indexHtml.replace("</head>", `${metaTags}\n  </head>`);
+
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=300");
+      return res.status(200).send(indexHtml);
+    }
+  } catch {
+    // Fallback jika gagal mengambil index.html
+  }
 
   res.setHeader("Content-Type", "text/html; charset=utf-8");
-  res.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=300");
-  res.status(200).send(html);
+  return res.status(200).send(`<!doctype html><html lang="id"><head><meta charset="utf-8" />${metaTags}</head><body></body></html>`);
 }
