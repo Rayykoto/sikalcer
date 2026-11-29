@@ -11,10 +11,15 @@ export default async function handler(req: any, res: any) {
   const idValue = Array.isArray(rawId) ? rawId[0] : rawId;
   const id = String(idValue || "").replace(/[^a-z0-9]/gi, "");
 
-  const supabaseUrl = process.env.VITE_SUPABASE_URL;
-  const supabaseKey = process.env.VITE_SUPABASE_ANON_KEY;
+  const supabaseUrl =
+    process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
+  const supabaseKey =
+    process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
 
-  const host = req.headers?.["x-forwarded-host"] || req.headers?.host || "sikalcer.raykoto.com";
+  const host =
+    req.headers?.["x-forwarded-host"] ||
+    req.headers?.host ||
+    "sikalcer.raykoto.com";
   const proto = req.headers?.["x-forwarded-proto"] || "https";
   const origin = `${proto}://${host}`;
   const shareUrl = `${origin}/s/${id}`;
@@ -22,6 +27,7 @@ export default async function handler(req: any, res: any) {
   let title = "Sikalcer — Aktivitas Lari & Sepeda";
   let description = "Lihat perjalanan avatar interaktif di peta 3D!";
   let image = "";
+  let debugInfo = `id=${id || "empty"}, hasUrl=${Boolean(supabaseUrl)}, hasKey=${Boolean(supabaseKey)}`;
 
   if (id && supabaseUrl && supabaseKey) {
     try {
@@ -60,14 +66,20 @@ export default async function handler(req: any, res: any) {
           title = `${item.title} (${stats.distanceKm} km)`;
           description = `${item.mood_tag ? `"${item.mood_tag}" • ` : ""}${stats.distanceKm} km • ${metric} • Waktu ${stats.durationFormatted}`;
           image = item.image_url;
+          debugInfo += `, status=200, found=true, hasImage=${Boolean(image)}`;
+        } else {
+          debugInfo += `, status=200, found=false`;
         }
+      } else {
+        debugInfo += `, status=${response.status}`;
       }
-    } catch {
-      // Gunakan fallback meta default jika gagal fetch
+    } catch (err) {
+      debugInfo += `, fetchError=${err instanceof Error ? err.message : "unknown"}`;
     }
   }
 
   const metaTags = `
+    <!-- share-debug: ${escapeHtml(debugInfo)} -->
     <!-- Primary Meta Tags -->
     <title>${escapeHtml(title)}</title>
     <meta name="title" content="${escapeHtml(title)}" />
@@ -96,13 +108,20 @@ export default async function handler(req: any, res: any) {
       indexHtml = indexHtml.replace("</head>", `${metaTags}\n  </head>`);
 
       res.setHeader("Content-Type", "text/html; charset=utf-8");
-      res.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=300");
+      res.setHeader(
+        "Cache-Control",
+        "public, s-maxage=60, stale-while-revalidate=300"
+      );
       return res.status(200).send(indexHtml);
     }
   } catch {
-    // Fallback jika gagal mengambil index.html
+    // Lanjut ke fallback HTML di bawah
   }
 
   res.setHeader("Content-Type", "text/html; charset=utf-8");
-  return res.status(200).send(`<!doctype html><html lang="id"><head><meta charset="utf-8" />${metaTags}</head><body></body></html>`);
+  return res
+    .status(200)
+    .send(
+      `<!doctype html><html lang="id"><head><meta charset="utf-8" />${metaTags}</head><body></body></html>`
+    );
 }
